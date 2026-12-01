@@ -1,0 +1,8 @@
+{
+  "model": "k-NN",
+  "augmentation": true,
+  "tta": true,
+  "validation": 0.21698834320657368,
+  "smoke": false,
+  "seed": 0
+}
