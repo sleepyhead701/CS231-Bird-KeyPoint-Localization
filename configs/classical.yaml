@@ -1,0 +1,6 @@
+data_dir: ..
+split_dir: data/splits
+output_dir: outputs
+seed: 0
+jobs: 8
+pca_components: 160
