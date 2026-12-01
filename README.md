@@ -1,0 +1,100 @@
+# Bird keypoint localization
+
+Đồ án định vị 15 bộ phận của chim bằng CNN và ML truyền thống. Đầu vào gồm ảnh và bounding box, đầu ra là tọa độ trên ảnh gốc. Metric là PCK@0,05 trên các điểm nhìn thấy.
+
+## Cấu trúc
+
+- `src/data/` đọc dữ liệu, giữ bộ chia cố định, crop và augmentation.
+- `src/cnn/` chứa ResNet-18, EfficientNet-B2, ConvNeXt-Tiny, heatmap, Sobel, train và TTA.
+- `src/classical/` chứa HOG/Lab, Ridge, RBF–Nyström, k-NN và Extra Trees.
+- `src/evaluation/` chứa scorer gốc và phần tổng hợp metric.
+- `scripts/` là ba lệnh train, predict và benchmark.
+- `notebooks/` dùng các module trên để khảo sát và chạy thí nghiệm.
+- `configs/` chứa cấu hình, `data/splits/` chứa danh sách id dùng chung.
+- `results/` lưu bảng điểm và hình minh họa đã kiểm chứng.
+- `docs/` chứa phân công, ghi chép thí nghiệm và báo cáo.
+
+## Cài đặt
+
+Dùng Python 3.12. Tạo môi trường ảo rồi cài dependency.
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Với GPU NVIDIA, cài cặp PyTorch 2.9 và torchvision 0.24 hỗ trợ CUDA theo bộ cài PyTorch phù hợp. CPU chạy được với `--device cpu`. Lần train pretrained đầu tiên cần tải trọng số ImageNet.
+
+## Dữ liệu và checkpoint
+
+Chạy các lệnh bên dưới từ thư mục project này. Mặc định `data_dir: ..` sử dụng bộ ảnh đang nằm cạnh project. Đổi `data_dir` trong YAML hoặc thêm `--data-dir DUONG_DAN_DU_LIEU` khi clone sang máy khác. Mọi đường dẫn trong YAML được tính từ gốc project. Đường dẫn truyền qua CLI được tính từ thư mục đang chạy.
+
+Bộ chia có 7.032 train, 878 validation và 878 test nội bộ. Danh sách id được giữ đúng seed 0 từ notebook cũ. Chi tiết bố trí ảnh ở [data/README.md](data/README.md).
+
+Checkpoint được lưu cục bộ trong `outputs/checkpoints/`. Có thể sao chép checkpoint CNN hiện có vào đó hoặc truyền trực tiếp bằng `--checkpoint`. Các lệnh dưới đây minh họa vị trí checkpoint cũ trong workspace hiện tại.
+
+## Chạy inference và đánh giá CNN
+
+Cấu hình cuối là ConvNeXt-Tiny + heatmap + Sobel, augmentation mạnh khi train và TTA ba tỉ lệ khi dự đoán.
+
+```powershell
+python scripts/predict.py --config configs/cnn_final.yaml --checkpoint ../ket_qua/convnext_sobel_heatmap.pt --evaluate test
+python scripts/predict.py --config configs/cnn_final.yaml --checkpoint ../ket_qua/convnext_sobel_heatmap.pt
+```
+
+Lệnh đầu chấm 878 ảnh test nội bộ và lưu điểm theo bộ phận, ground truth, dự đoán trong `outputs/metrics/`. Lệnh sau tạo `outputs/submission_public_test.zip` và `outputs/submission_private_test.zip`, mỗi ZIP chứa `submission.csv`. Tùy dữ liệu hiện có, đặt `test_splits` trong YAML thành `[public_test]` hoặc cả hai tập. Public/private chính thức thiếu nhãn nên bước này chỉ xuất dự đoán.
+
+TTA hỗ trợ `none`, `flip` và `multiscale` với heatmap. Baseline hồi quy dùng một lượt dự đoán. CNN dùng crop 160 × 160 để tương thích checkpoint hiện có.
+
+## Train từ đầu và fine-tune
+
+```powershell
+python scripts/train_cnn.py --config configs/cnn_baseline.yaml
+python scripts/train_cnn.py --config configs/cnn_reference.yaml
+python scripts/train_cnn.py --config configs/cnn_final.yaml
+```
+
+Baseline dùng ResNet-18 hồi quy 15 epoch. Reference dùng ConvNeXt-Tiny heatmap 16 epoch. Cấu hình cuối fine-tune 5 epoch từ checkpoint reference. Tất cả chọn checkpoint theo validation, lưu loss và metric theo epoch. Dùng `--force` khi chủ động thay thế kết quả train cùng tên.
+
+Nếu đã có checkpoint reference cũ, dùng lệnh sau.
+
+```powershell
+python scripts/train_cnn.py --config configs/cnn_final.yaml --init-checkpoint ../ket_qua/convnext_tiny_heatmap.pt
+```
+
+Kiểm tra nhanh vòng train bằng 128 ảnh train và 32 validation.
+
+```powershell
+python scripts/train_cnn.py --config configs/cnn_baseline.yaml --smoke
+python scripts/train_cnn.py --config configs/cnn_final.yaml --init-checkpoint ../ket_qua/convnext_tiny_heatmap.pt --smoke
+```
+
+Smoke test lưu riêng trong `outputs/smoke/` và dùng một epoch. Điểm của lượt này chỉ phục vụ kiểm tra vận hành.
+
+## Benchmark ML truyền thống
+
+```powershell
+python scripts/benchmark_classical.py --config configs/classical.yaml
+```
+
+Bốn mô hình dùng HOG, màu Lab và PCA học từ train, với hai phiên bản có/không augmentation. Mỗi phiên bản được chấm có/không TTA. Chọn cấu hình theo validation trước khi chấm test nội bộ. Kết quả nằm trong `outputs/metrics/classical_benchmark.csv`, cấu hình được chọn nằm trong `classical_selection.json`.
+
+`--smoke` chạy một tập con nhỏ để kiểm tra nhanh. ML truyền thống dùng crop 128 × 128 như notebook nguồn.
+
+## Kiểm tra và notebook
+
+```powershell
+python -m unittest discover -s tests -v
+python src/evaluation/scorer.py --selftest
+```
+
+Mở các notebook trong `notebooks/` bằng kernel của môi trường đã cài. Notebook tìm gốc project từ thư mục hiện tại. Mặc định notebook CNN kiểm tra train trên tập nhỏ rồi đánh giá checkpoint chỉ định, notebook ML chạy benchmark đầy đủ.
+
+Bảng điểm và phạm vi kiểm chứng ở [docs/experiment_log.md](docs/experiment_log.md). Phân công và nguồn code ở [docs/contributions.md](docs/contributions.md). README, cấu hình và module tạo thành baseline chung để nhóm tiếp tục phát triển qua issue và PR.
+
+## Chuẩn bị GitHub
+
+Thư mục project này là gốc repository. `.gitignore` loại outputs, checkpoint, dữ liệu raw, cache và môi trường ảo khỏi phần source. Ghi tên, tài khoản và link PR thực tế vào bảng contribution khi từng người hoàn thành công việc.
+
+Code được tách từ notebook mẫu và các thí nghiệm có hỗ trợ AI. Nhóm cần kiểm chứng, nắm được phần mình phụ trách và ghi nhận mức hỗ trợ theo quy định môn học. Trọng số khởi tạo lấy từ torchvision, scorer kế thừa bản cung cấp trong đề.
