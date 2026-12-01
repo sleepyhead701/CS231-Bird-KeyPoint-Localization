@@ -1,0 +1,2 @@
+model,augmentation,tta,split,images,pck,visible_points,checkpoint,checkpoint_sha256,config
+convnext_sobel_heatmap,strong,multiscale,test,878,0.8958904109589041,10585,convnext_sobel_heatmap.pt,d0864111c6b8707718a239ec037b9441e80e5863e07195229b3d08bd905dd7e7,configs/cnn_final.yaml
