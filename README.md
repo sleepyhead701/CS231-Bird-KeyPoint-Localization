@@ -84,7 +84,7 @@ Bốn mô hình dùng HOG, màu Lab và PCA học từ train, với hai phiên b
 
 Nếu dữ liệu nằm trong repo ở `data/raw/`, thêm `--data-dir data/raw`. Tùy chọn `--smoke` chạy trên tập con nhỏ và lưu riêng vào `outputs/smoke/`. ML truyền thống dùng crop 128 × 128 như notebook nguồn.
 
-Benchmark xuất thêm `outputs/metrics/classical_test_parts.csv` cho cấu hình thắng validation. Mỗi dòng ghi PCK, số nhãn nhìn thấy, số đúng, số sai và trung vị sai số chia cho cạnh dài nhất của bbox. Hai cột `gained_vs_single` và `lost_vs_single` đếm các điểm chuyển từ sai sang đúng và từ đúng sang sai so với cùng mô hình dự đoán một lượt. Nếu cấu hình được chọn tắt TTA, cả hai cột bằng 0. Xem [phân tích TV3](docs/report.md#phương-pháp-ml-truyền-thống).
+Benchmark xuất thêm `outputs/metrics/classical_test_parts.csv` cho cấu hình thắng validation. Mỗi dòng ghi PCK, số nhãn nhìn thấy, số đúng, số sai và trung vị sai số chia cho cạnh dài nhất của bbox. Hai cột `gained_vs_single` và `lost_vs_single` đếm các điểm chuyển từ sai sang đúng và từ đúng sang sai so với cùng mô hình dự đoán một lượt. Nếu cấu hình được chọn tắt TTA, cả hai cột bằng 0. Tệp `classical_tta_parts.csv` luôn ghi kết quả bật TTA của cùng mô hình và chế độ huấn luyện để đối chiếu. Xem [phân tích TV3](docs/report.md#phương-pháp-ml-truyền-thống).
 
 ## Kiểm tra và notebook
 

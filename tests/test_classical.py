@@ -73,3 +73,11 @@ class ClassicalTests(unittest.TestCase):
             self.assertEqual(parts.visible.sum(), 29)
             self.assertEqual(parts.correct.sum() / 29, winner.pck_test)
             self.assertTrue((parts.correct + parts.missed == parts.visible).all())
+
+            # Ghép đúng hai chế độ TTA của cùng mô hình và cùng chế độ huấn luyện.
+            paired = pd.read_csv(root / "smoke/classical_tta_parts.csv")
+            scores = results.loc[(results.model == winner.model) &
+                                 (results.augmentation == winner.augmentation)]
+            single = paired.correct - paired.gained_vs_single + paired.lost_vs_single
+            self.assertEqual(single.sum() / 29, scores.loc[~scores.tta, "pck_test"].item())
+            self.assertEqual(paired.correct.sum() / 29, scores.loc[scores.tta, "pck_test"].item())

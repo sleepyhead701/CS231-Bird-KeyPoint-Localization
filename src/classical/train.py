@@ -17,18 +17,18 @@ from .models import fit_models, predict_model
 
 def compare_views(rows, features, matrices, fitted, *, selection=None):
     records = []
-    breakdown = None
+    breakdown = {}
     for augmentation, (pca, models) in fitted.items():
         x = pca.transform(features.reshape(-1, features.shape[-1]))
         for name, model in models.items():
             local = predict_model(model, name, x).reshape(len(rows), len(TTA_VIEWS), len(PARTS), 2)
             original = to_original(local, matrices)
             for tta, xy in ((False, original[:, 0]), (True, original.mean(axis=1))):
-                # Keep the validation winner's predictions before moving to the next model.
-                if selection is not None and (name, augmentation, tta) == (
-                    selection["model"], selection["augmentation"], selection["tta"]
+                # Save both paired views for the selected model without fitting it again.
+                if selection is not None and (name, augmentation) == (
+                    selection["model"], selection["augmentation"]
                 ):
-                    breakdown = per_part(rows, xy, baseline=original[:, 0])
+                    breakdown[tta] = per_part(rows, xy, baseline=original[:, 0])
                 records.append({"model": name, "augmentation": augmentation, "tta": tta, "pck": pck(rows, xy)})
     return pd.DataFrame(records), breakdown
 
@@ -68,17 +68,20 @@ def run_benchmark(config, smoke=False):
         (output / "classical_selection.json").write_text(json.dumps(selection, indent=2), encoding="utf-8")
         print(f"Selected on validation {selection}", flush=True)
         features, matrices = features_for(splits["test"], folder, False, config["seed"], config["jobs"])
-        test, parts = compare_views(splits["test"], features, matrices, fitted, selection=selection)
+        test, breakdown = compare_views(splits["test"], features, matrices, fitted, selection=selection)
 
     # Reconcile visible-point counts with the official scorer before publishing the breakdown.
-    if parts is None:
-        raise ValueError("Selected configuration missing from test results")
     winner = test.loc[(test.model == selection["model"]) &
-                      (test.augmentation == selection["augmentation"]) & (test.tta == selection["tta"])]
-    score = parts.correct.sum() / max(1, parts.visible.sum())
-    if score != winner.pck.item():
-        raise ValueError("Part counts disagree with the selected test score")
-    parts.to_csv(output / "classical_test_parts.csv", index=False)
+                      (test.augmentation == selection["augmentation"])]
+    for tta in (False, True):
+        parts = breakdown[tta]
+        score = parts.correct.sum() / max(1, parts.visible.sum())
+        if score != winner.loc[winner.tta == tta, "pck"].item():
+            raise ValueError("Part counts disagree with the test score")
+
+    # Keep the selected configuration distinct from the paired TTA experiment.
+    breakdown[selection["tta"]].to_csv(output / "classical_test_parts.csv", index=False)
+    breakdown[True].to_csv(output / "classical_tta_parts.csv", index=False)
     results = validation.merge(test, on=["model", "augmentation", "tta"], suffixes=("_validation", "_test"))
     results.to_csv(output / "classical_benchmark.csv", index=False)
     print(results.to_string(index=False), flush=True)
