@@ -72,6 +72,8 @@ python scripts/train_cnn.py --config configs/cnn_final.yaml --init-checkpoint ..
 
 Smoke test lưu riêng trong `outputs/smoke/` và dùng một epoch. Điểm của lượt này chỉ phục vụ kiểm tra vận hành.
 
+<a id="tv3-parts"></a>
+
 ## Benchmark ML truyền thống
 
 ```powershell
@@ -80,7 +82,9 @@ python scripts/benchmark_classical.py --config configs/classical.yaml
 
 Bốn mô hình dùng HOG, màu Lab và PCA học từ train, với hai phiên bản có/không augmentation. Mỗi phiên bản được chấm có/không TTA. Chọn cấu hình theo validation trước khi chấm test nội bộ. Kết quả nằm trong `outputs/metrics/classical_benchmark.csv`, cấu hình được chọn nằm trong `classical_selection.json`.
 
-`--smoke` chạy một tập con nhỏ để kiểm tra nhanh. ML truyền thống dùng crop 128 × 128 như notebook nguồn.
+Nếu dữ liệu nằm trong repo ở `data/raw/`, thêm `--data-dir data/raw`. Tùy chọn `--smoke` chạy trên tập con nhỏ và lưu riêng vào `outputs/smoke/`. ML truyền thống dùng crop 128 × 128 như notebook nguồn.
+
+Benchmark xuất thêm `outputs/metrics/classical_test_parts.csv` cho cấu hình thắng validation. Mỗi dòng ghi PCK, số nhãn nhìn thấy, số đúng, số sai và trung vị sai số chia cho cạnh dài nhất của bbox. Hai cột `gained_vs_single` và `lost_vs_single` đếm các điểm chuyển từ sai sang đúng và từ đúng sang sai so với cùng mô hình dự đoán một lượt. Nếu cấu hình được chọn tắt TTA, cả hai cột bằng 0. Xem [phân tích TV3](docs/report.md#phương-pháp-ml-truyền-thống).
 
 ## Kiểm tra và notebook
 

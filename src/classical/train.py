@@ -10,21 +10,27 @@ from threadpoolctl import threadpool_limits
 
 from src.data.dataset import PARTS, read_table
 from src.data.split import load_splits
-from src.evaluation.benchmark import pck
+from src.evaluation.benchmark import pck, per_part
 from .features import features_for, to_original, TTA_VIEWS
 from .models import fit_models, predict_model
 
 
-def compare_views(rows, features, matrices, fitted):
+def compare_views(rows, features, matrices, fitted, *, selection=None):
     records = []
+    breakdown = None
     for augmentation, (pca, models) in fitted.items():
         x = pca.transform(features.reshape(-1, features.shape[-1]))
         for name, model in models.items():
             local = predict_model(model, name, x).reshape(len(rows), len(TTA_VIEWS), len(PARTS), 2)
             original = to_original(local, matrices)
             for tta, xy in ((False, original[:, 0]), (True, original.mean(axis=1))):
+                # Keep the validation winner's predictions before moving to the next model.
+                if selection is not None and (name, augmentation, tta) == (
+                    selection["model"], selection["augmentation"], selection["tta"]
+                ):
+                    breakdown = per_part(rows, xy, baseline=original[:, 0])
                 records.append({"model": name, "augmentation": augmentation, "tta": tta, "pck": pck(rows, xy)})
-    return pd.DataFrame(records)
+    return pd.DataFrame(records), breakdown
 
 
 def run_benchmark(config, smoke=False):
@@ -54,7 +60,7 @@ def run_benchmark(config, smoke=False):
             fitted[augmentation] = pca, fit_models(reduced, y, visible, config["seed"], config["jobs"])
         del features, targets, visibility, x, y, visible, reduced
         features, matrices = features_for(splits["validation"], folder, False, config["seed"], config["jobs"])
-        validation = compare_views(splits["validation"], features, matrices, fitted)
+        validation, _ = compare_views(splits["validation"], features, matrices, fitted)
         selected = validation.sort_values("pck", ascending=False, kind="stable").iloc[0]
         selection = {"model": selected.model, "augmentation": bool(selected.augmentation),
                      "tta": bool(selected.tta), "validation": float(selected.pck),
@@ -62,7 +68,17 @@ def run_benchmark(config, smoke=False):
         (output / "classical_selection.json").write_text(json.dumps(selection, indent=2), encoding="utf-8")
         print(f"Selected on validation {selection}", flush=True)
         features, matrices = features_for(splits["test"], folder, False, config["seed"], config["jobs"])
-        test = compare_views(splits["test"], features, matrices, fitted)
+        test, parts = compare_views(splits["test"], features, matrices, fitted, selection=selection)
+
+    # Reconcile visible-point counts with the official scorer before publishing the breakdown.
+    if parts is None:
+        raise ValueError("Selected configuration missing from test results")
+    winner = test.loc[(test.model == selection["model"]) &
+                      (test.augmentation == selection["augmentation"]) & (test.tta == selection["tta"])]
+    score = parts.correct.sum() / max(1, parts.visible.sum())
+    if score != winner.pck.item():
+        raise ValueError("Part counts disagree with the selected test score")
+    parts.to_csv(output / "classical_test_parts.csv", index=False)
     results = validation.merge(test, on=["model", "augmentation", "tta"], suffixes=("_validation", "_test"))
     results.to_csv(output / "classical_benchmark.csv", index=False)
     print(results.to_string(index=False), flush=True)
