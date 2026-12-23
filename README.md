@@ -13,6 +13,7 @@
 - `configs/` chứa cấu hình, `data/splits/` chứa danh sách id dùng chung.
 - `results/` lưu bảng điểm và hình minh họa đã kiểm chứng.
 - `docs/` chứa phân công, ghi chép thí nghiệm và báo cáo.
+- `app.py` là demo Streamlit, `samples/` chứa 15 ảnh mẫu cho demo.
 
 ## Cài đặt
 
@@ -46,6 +47,20 @@ python scripts/predict.py --config configs/cnn_final.yaml --checkpoint ../ket_qu
 Lệnh đầu chấm 878 ảnh test nội bộ và lưu điểm theo bộ phận, ground truth, dự đoán trong `outputs/metrics/`. Lệnh sau tạo `outputs/submission_public_test.zip` và `outputs/submission_private_test.zip`, mỗi ZIP chứa `submission.csv`. Tùy dữ liệu hiện có, đặt `test_splits` trong YAML thành `[public_test]` hoặc cả hai tập. Public/private chính thức thiếu nhãn nên bước này chỉ xuất dự đoán.
 
 TTA hỗ trợ `none`, `flip` và `multiscale` với heatmap. Baseline hồi quy dùng một lượt dự đoán. CNN dùng crop 160 × 160 để tương thích checkpoint hiện có.
+
+## Demo Streamlit
+
+Chép các file `.pt` vào `outputs/checkpoints/`, hoặc đặt `checkpoints_CNN_6_models.zip` vào thư mục đó hay thư mục Downloads. App đọc thẳng file zip, không cần giải nén.
+
+```powershell
+python -m streamlit run app.py
+```
+
+Chọn model, chọn ảnh mẫu hoặc tải ảnh lên, kiểm tra khung rồi bấm **Chạy model**. App hiển thị 15 điểm, các bước crop, heatmap, TTA và so sánh giữa các model. Khi có `train.csv` và ảnh gốc, app chấm thêm sai số so với ground truth.
+
+Nút **Tự tìm chim** dùng Faster R-CNN đã huấn luyện trên COCO của torchvision, không phải model của nhóm. Lần đầu cần mạng để tải khoảng 75 MB.
+
+Ảnh trong `samples/` lấy từ [imagenet-sample-images](https://github.com/EliSchwartz/imagenet-sample-images), bản quyền thuộc người chụp. Thay hoặc bỏ thư mục này trước khi công khai repo.
 
 ## Train từ đầu và fine-tune
 
