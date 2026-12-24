@@ -75,10 +75,18 @@ def predict(model, name, images, scales, offsets, device, batch_size=64, tta="fl
     points = []
     for start in range(0, len(images), batch_size):
         x = normalize(images[start:start + batch_size], device).contiguous(memory_format=torch.channels_last)
-        if name == "resnet18_regression":
+        if name.endswith("_regression"):
             with torch.autocast(device.type, enabled=device.type == "cuda", dtype=torch.float16):
                 raw = model(x)
             xy = (raw.float().view(-1, len(PARTS), 2) + 0.5) * SIZE
+            if name == "plain_cnn_regression" and tta != "none":
+                if tta != "flip":
+                    raise ValueError("Plain coordinate regression supports none and flip only")
+                with torch.autocast(device.type, enabled=device.type == "cuda", dtype=torch.float16):
+                    mirrored = model(x.flip(-1).contiguous(memory_format=torch.channels_last))
+                other = (mirrored.float().view_as(xy)[:, FLIP_PARTS] + 0.5) * SIZE
+                other[..., 0] = SIZE - 1 - other[..., 0]
+                xy = (xy + other) * 0.5
         else:
             if tta == "none":
                 with torch.autocast(device.type, enabled=device.type == "cuda", dtype=torch.float16):
