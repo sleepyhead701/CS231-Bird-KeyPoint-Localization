@@ -22,9 +22,11 @@ from src.data.transforms import normalize
 ROOT = Path(__file__).resolve().parent
 DOWNLOADS = Path.home() / "Downloads"
 ZIP_NAME = "checkpoints_CNN_6_models.zip"
-DEFAULT_MODEL = "convnext_sobel_heatmap"
+DEFAULT_MODEL = "plain_cnn_heatmap"
 MODEL_INFO = {
-    "convnext_sobel_heatmap": ("ConvNeXt-Tiny + Sobel", "Cấu hình cuối của nhóm: heatmap, thêm nhánh cạnh Sobel"),
+    "plain_cnn_heatmap": ("CNN + Heatmap", "Ghép đặc trưng từ 4 khối CNN, dự đoán 15 heatmap 40 × 40"),
+    "plain_cnn_regression": ("CNN + Tọa độ", "4 khối CNN, gộp trung bình rồi dự đoán 15 cặp (x, y)"),
+    "convnext_sobel_heatmap": ("ConvNeXt-Tiny + Sobel", "Heatmap với nhánh cạnh Sobel"),
     "convnext_aug_heatmap": ("ConvNeXt-Tiny + aug", "Heatmap, biến thể thử augmentation"),
     "convnext_control_heatmap": ("ConvNeXt-Tiny đối chứng", "Heatmap, biến thể đối chứng"),
     "convnext_tiny_heatmap": ("ConvNeXt-Tiny", "Heatmap, mốc tham chiếu"),
@@ -61,6 +63,15 @@ FULL = ({"width": "stretch"} if tuple(map(int, st.__version__.split(".")[:2])) >
         else {"use_container_width": True})
 TTA_LABELS = {"none": "Không: chạy 1 lần", "flip": "Lật: ảnh gốc + ảnh lật (2 lần)",
               "multiscale": "Lật + 3 tỉ lệ 0,9 / 1,0 / 1,1 (6 lần)"}
+TTA_PASSES = {"none": 1, "flip": 2, "multiscale": 6}
+
+
+def tta_modes(name):
+    if name == "plain_cnn_regression":
+        return ["none", "flip"]
+    if name.endswith("_regression"):
+        return ["none"]
+    return list(TTA_LABELS)
 
 
 def find_checkpoints():
@@ -76,7 +87,10 @@ def find_checkpoints():
     for folder in folders:
         if folder.is_dir():
             for path in sorted(folder.rglob("*.pt")):
-                found.setdefault(path.stem, (str(path), None))
+                if folder == ROOT / "outputs/checkpoints":
+                    found[path.stem] = (str(path), None)
+                else:
+                    found.setdefault(path.stem, (str(path), None))
     return found
 
 
@@ -87,7 +101,7 @@ def get_model(path, member):
     if member:
         with zipfile.ZipFile(path) as archive:
             source = io.BytesIO(archive.read(member))
-    model, saved = load_checkpoint(source, device)
+    model, saved = load_checkpoint(source, device, expected_name=Path(member or path).stem)
     return model, saved["config"]["name"], saved.get("val"), device
 
 
@@ -243,19 +257,22 @@ order = [n for n in MODEL_INFO if n in checkpoints] + sorted(set(checkpoints) - 
 title_of = lambda n: MODEL_INFO.get(n, (n, ""))[0]
 with st.sidebar:
     st.header("① Chọn model")
-    chosen = st.radio("Model", order, format_func=title_of, label_visibility="collapsed",
+    chosen = st.radio("Model", order, index=order.index(DEFAULT_MODEL) if DEFAULT_MODEL in order else 0,
+                      format_func=title_of, label_visibility="collapsed",
                       captions=[MODEL_INFO.get(n, ("", n))[1] for n in order])
     st.header("② Kiểu dự đoán (TTA)")
-    tta = st.radio("TTA", list(TTA_LABELS), index=1, format_func=TTA_LABELS.get, label_visibility="collapsed")
+    modes = tta_modes(chosen)
+    default_tta = "multiscale" if chosen == DEFAULT_MODEL else ("none" if chosen.endswith("_regression") else "flip")
+    tta = st.radio("TTA", modes, index=modes.index(default_tta), format_func=TTA_LABELS.get,
+                   label_visibility="collapsed", disabled=len(modes) == 1)
 
 try:
     model, model_name, val_score, device = get_model(*checkpoints[chosen])
 except Exception as error:
     st.error(f"Không nạp được checkpoint `{chosen}`: {error}")
     st.stop()
-is_heatmap = model_name != "resnet18_regression"
-if not is_heatmap:
-    tta = "none"
+is_heatmap = model_name.endswith("_heatmap")
+use_box = model_name != "resnet18_regression"
 
 info = st.columns([2, 1, 1, 1])
 info[0].metric("Model đang dùng", title_of(chosen))
@@ -263,7 +280,7 @@ info[1].metric("PCK validation", "không rõ" if val_score is None else f"{val_s
                help="Điểm lưu trong checkpoint lúc train, trên 878 ảnh validation. Không phải điểm của ảnh đang xem.")
 info[2].metric("Tham số", f"{sum(p.numel() for p in model.parameters()) / 1e6:.1f} triệu")
 info[3].metric("Thiết bị", device.type.upper())
-if not is_heatmap:
+if not use_box:
     st.info("Model hồi quy nhận toàn bộ ảnh và chạy 1 lần, nên khung và TTA không có tác dụng.")
 
 # ---------- Đầu vào ----------
@@ -352,7 +369,7 @@ if st.session_state.get("ran") != image_key:  # đổi ảnh thì phải bấm c
     st.stop()
 
 # ---------- Tính toán ----------
-crop, scale, offset = make_crop(image, box, is_heatmap)
+crop, scale, offset = make_crop(image, box, use_box)
 to_image = lambda p: np.clip((p - offset) / scale, 0, [width - 1, height - 1])
 xy = locate(model, model_name, device, image, box, tta)
 inside = look_inside(model, device, crop, tta) if is_heatmap else None
@@ -402,13 +419,34 @@ with tabs[1]:
             f"- **Ra khỏi model:** `15 × {SIDE} × {SIDE}`, mỗi bộ phận một heatmap.\n"
             f"- **Lấy tọa độ:** trung bình có trọng số trong vùng 5 × 5 quanh đỉnh, nhân {STRIDE} ra pixel trên ảnh cắt.\n"
             f"- **Về ảnh gốc:** `x = (x_cắt − {offset[0]:.1f}) / {scale:.3f}`, `y = (y_cắt − {offset[1]:.1f}) / {scale:.3f}`.")
+    elif use_box:
+        st.markdown(
+            f"- **Đầu vào** là vùng cắt quanh chim, cạnh bằng 1,30 lần cạnh dài của khung, đưa về {SIZE} × {SIZE} pixel.\n"
+            "- **Bốn khối CNN** tạo lưới 5 × 5 × 256. Mạng lấy trung bình từng kênh để thu 256 giá trị.\n"
+            "- **Lớp tuyến tính** dự đoán 30 số cho 15 cặp tọa độ.\n"
+            "- **Đổi về ảnh gốc** bằng cách trừ độ dịch của vùng cắt rồi chia cho tỉ lệ thu phóng."
+        )
     else:
         st.markdown(f"- **Vào model:** cả ảnh, thu về `1 × 3 × {SIZE} × {SIZE}`, phần thừa tô xám.\n"
                     f"- **Ra khỏi model:** 30 số = 15 cặp (x, y).\n"
                     f"- **Về ảnh gốc:** chia cho tỉ lệ {scale:.3f}.")
 
 with tabs[2]:
-    if not inside:
+    if model_name == "plain_cnn_regression":
+        if tta == "none":
+            st.info("CNN đang chạy một lượt. Chọn Lật trong thanh bên để xem cách gộp hai bộ tọa độ.")
+        else:
+            st.markdown("Nhóm lật dự đoán thứ hai về hướng ban đầu, đổi bên mắt, chân và cánh, "
+                        "rồi lấy trung bình từng cặp tọa độ.")
+            pair = predict(model, model_name, np.stack([crop, crop[:, ::-1]]),
+                           np.ones(2), np.zeros((2, 2)), device, tta="none")
+            restored = pair[1, list(FLIP_PARTS)].copy()
+            restored[:, 0] = SIZE - 1 - restored[:, 0]
+            for col, title, points in zip(st.columns(3), ["Ảnh gốc", "Ảnh lật đã căn chỉnh", "Trung bình"],
+                                          [pair[0], restored, xy * scale + offset]):
+                col.markdown(f"**{title}**")
+                col.image(draw(crop, points, target=640), **FULL)
+    elif not inside:
         st.info("Model hồi quy không dùng lật ảnh.")
     else:
         st.markdown("Model chạy thêm trên ảnh lật ngang. Khi lật, mắt trái trông như mắt phải, nên phải "
@@ -476,7 +514,8 @@ with tabs[4]:
             hide_index=True, height=563, **FULL)
 
 with tabs[5]:
-    st.markdown("Chạy mọi model trên ảnh và khung hiện tại, cùng kiểu TTA. Phải nạp lần lượt từng model nên hơi lâu.")
+    st.markdown("Mỗi model dùng chế độ TTA đang chọn nếu có hỗ trợ. Các model còn lại chạy một lượt. "
+                "Chọn một lượt để so sánh CNN tọa độ và CNN heatmap như trên slide.")
     if st.button("Chạy so sánh"):
         has_truth = np.isfinite(truth).all(axis=1)
         results, pictures = [], []
@@ -487,8 +526,10 @@ with tabs[5]:
             except Exception as error:
                 st.warning(f"Bỏ qua {title_of(name)}: {error}")
                 continue
-            other_xy = locate(other, other_name, device, image, box, tta)
-            line = {"Model": title_of(name), "PCK validation (%)": None if other_val is None else round(100 * other_val, 2),
+            other_tta = tta if tta in tta_modes(other_name) else "none"
+            other_xy = locate(other, other_name, device, image, box, other_tta)
+            line = {"Model": title_of(name), "Số lượt": TTA_PASSES[other_tta],
+                    "PCK validation (%)": None if other_val is None else round(100 * other_val, 2),
                     "Lệch so với model đang chọn (px)": round(float(np.linalg.norm(other_xy - xy, axis=1).mean()), 1)}
             if has_truth.any():
                 error = np.linalg.norm(other_xy - truth, axis=1)[has_truth]
