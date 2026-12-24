@@ -122,7 +122,7 @@ def fit(config, device, smoke=False, force=False):
             optimizer.zero_grad(set_to_none=True)
             with torch.autocast(device.type, enabled=device.type == "cuda", dtype=torch.float16):
                 raw = model(images)
-                if use_box:
+                if not name.endswith("_regression"):
                     loss = heatmap_loss(raw, target, mask)
                 else:
                     error = (raw.float().view_as(target) - (target / SIZE - 0.5)).abs().sum(-1)
