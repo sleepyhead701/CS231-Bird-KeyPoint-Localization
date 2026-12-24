@@ -50,7 +50,16 @@ TTA hỗ trợ `none`, `flip` và `multiscale` với heatmap. Baseline hồi quy
 
 ## Demo Streamlit
 
-Chép các file `.pt` vào `outputs/checkpoints/`, hoặc đặt `checkpoints_CNN_6_models.zip` vào thư mục đó hay thư mục Downloads. App đọc thẳng file zip, không cần giải nén.
+Nhánh `demo-streamlit` đã kèm hai checkpoint CNN trong `outputs/checkpoints/`. Sau khi cài thư viện, bạn có thể chạy ngay trên ảnh mẫu hoặc ảnh tải lên.
+
+| Mô hình | Checkpoint | Số lượt dự đoán hỗ trợ |
+|---|---|---|
+| CNN + Heatmap | `plain_cnn_heatmap.pt` | 1, 2 hoặc 6 |
+| CNN + Tọa độ | `plain_cnn_regression.pt` | 1 hoặc 2 |
+
+Để thử thêm mô hình, chép file `.pt` vào `outputs/checkpoints/` hoặc đặt `checkpoints_CNN_6_models.zip` trong thư mục đó hay thư mục Downloads. App ưu tiên file `.pt` trong `outputs/checkpoints/` nếu trùng tên với file trong ZIP.
+
+Để đối chiếu với slide, chọn **Bộ dữ liệu có GT** → **test** → **c10308**, chọn **Không: chạy 1 lần** và bấm **Chạy model**. Mở **So sánh model** → **Chạy so sánh** để xem cả hai CNN trên cùng vùng cắt. Nếu chọn TTA mà một mô hình không hỗ trợ, cột **Số lượt** hiển thị 1 cho mô hình đó.
 
 ```powershell
 python -m streamlit run app.py
@@ -114,6 +123,6 @@ Bảng điểm và phạm vi kiểm chứng ở [docs/experiment_log.md](docs/ex
 
 ## Chuẩn bị GitHub
 
-Thư mục project này là gốc repository. `.gitignore` loại outputs, checkpoint, dữ liệu raw, cache và môi trường ảo khỏi phần source. Ghi tên, tài khoản và link PR thực tế vào bảng contribution khi từng người hoàn thành công việc.
+Thư mục project này là gốc repository. Ngoài hai checkpoint CNN đã được theo dõi trên nhánh demo, `.gitignore` bỏ qua các kết quả mới, checkpoint khác, dữ liệu raw, cache và môi trường ảo. Ghi tên, tài khoản và link PR thực tế vào bảng contribution khi từng người hoàn thành công việc.
 
 Code được tách từ notebook mẫu và các thí nghiệm có hỗ trợ AI. Nhóm cần kiểm chứng, nắm được phần mình phụ trách và ghi nhận mức hỗ trợ theo quy định môn học. Trọng số khởi tạo lấy từ torchvision, scorer kế thừa bản cung cấp trong đề.
