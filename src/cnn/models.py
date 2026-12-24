@@ -6,15 +6,55 @@ from torchvision import models
 from src.data.dataset import PARTS, SIDE, STRIDE
 
 MODEL_NAMES = (
+    "plain_cnn_heatmap", "plain_cnn_regression",
     "resnet18_regression", "resnet18_heatmap", "efficientnet_b2_heatmap",
     "convnext_tiny_heatmap", "convnext_control_heatmap",
     "convnext_aug_heatmap", "convnext_sobel_heatmap",
 )
 
+def plain_encoder(pretrained):
+    if pretrained:
+        raise ValueError("The plain CNN is trained from scratch. Set pretrained: false.")
+    blocks = nn.ModuleList()
+    in_channels = 3
+    for level, out_channels in enumerate(PLAIN_CHANNELS):
+        blocks.append(nn.Sequential(
+            nn.Conv2d(in_channels, out_channels, 3, stride=2 if level == 0 else 1,
+                      padding=1, bias=False),
+            nn.BatchNorm2d(out_channels), nn.ReLU(),
+            nn.Conv2d(out_channels, out_channels, 3, padding=1, bias=False),
+            nn.BatchNorm2d(out_channels), nn.ReLU(),
+            nn.MaxPool2d(2),
+        ))
+        in_channels = out_channels
+    return blocks
+
+
+PLAIN_CHANNELS = (32, 64, 128, 256)
+
+
+class PlainCoordinateCNN(nn.Module):
+    """Same four convolution blocks as the heatmap model, with GAP and 15 (x, y) pairs."""
+    def __init__(self, pretrained=False):
+        super().__init__()
+        self.encoder = plain_encoder(pretrained)
+        self.pool = nn.AdaptiveAvgPool2d(1)
+        self.fc = nn.Linear(PLAIN_CHANNELS[-1], 2 * len(PARTS))
+        nn.init.zeros_(self.fc.bias)
+
+    def forward(self, x):
+        for block in self.encoder:
+            x = block(x)
+        return self.fc(self.pool(x).flatten(1))
+
+
 class HeatmapNet(nn.Module):
     def __init__(self, backbone, pretrained):
         super().__init__()
-        if backbone == "resnet18":
+        if backbone == "plain_cnn":
+            channels = PLAIN_CHANNELS
+            self.encoder = plain_encoder(pretrained)
+        elif backbone == "resnet18":
             net = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
             self.encoder = nn.ModuleList([
                 nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool, net.layer1),
@@ -88,6 +128,8 @@ class SobelHeatmap(HeatmapNet):
 def build_model(name, pretrained=False):
     if name not in MODEL_NAMES:
         raise ValueError(f"Unsupported model {name}. Expected one of {MODEL_NAMES}")
+    if name == "plain_cnn_regression":
+        return PlainCoordinateCNN(pretrained)
     if name == "resnet18_regression":
         model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
         model.fc = nn.Linear(model.fc.in_features, 2 * len(PARTS))
