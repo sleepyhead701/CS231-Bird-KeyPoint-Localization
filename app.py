@@ -33,6 +33,7 @@ MODEL_INFO = {
     "convnext_tiny_heatmap": ("ConvNeXt-Tiny", "Heatmap, mốc tham chiếu"),
     "efficientnet_b2_heatmap": ("EfficientNet-B2", "Heatmap, backbone nhỏ hơn"),
     "resnet18_heatmap": ("ResNet-18 heatmap", "Heatmap, backbone cơ bản"),
+    "resnet18_crop_regression": ("ResNet-18 tọa độ", "Hồi quy trên vùng cắt quanh chim"),
     "resnet18_regression": ("ResNet-18 hồi quy", "Baseline: đoán thẳng tọa độ, không dùng khung và heatmap"),
 }
 PARTS_VI = ("lưng", "mỏ", "bụng", "ngực", "đỉnh đầu", "trán", "mắt trái", "chân trái",
@@ -255,8 +256,12 @@ st.title("🐦 Định vị 15 bộ phận của chim")
 
 checkpoints = find_checkpoints()
 if not checkpoints:
-    st.error(f"Không tìm thấy checkpoint. Đặt `{ZIP_NAME}` trong thư mục Downloads, "
-             "hoặc chép các file `.pt` vào `outputs/checkpoints/`.")
+    st.info("Cần trọng số để định vị điểm mốc. Nếu vừa clone repo, chạy lệnh sau từ thư mục dự án "
+            "để lấy hai CNN có sẵn, rồi tải lại trang.")
+    st.code("git restore --source=origin/demo-streamlit --worktree -- "
+            "outputs/checkpoints/plain_cnn_regression.pt outputs/checkpoints/plain_cnn_heatmap.pt",
+            language="bash")
+    st.caption("Nếu dùng bản ZIP, chép các tệp .pt vào outputs/checkpoints/ hoặc huấn luyện theo README.")
     st.stop()
 
 # ---------- Chọn model ----------
@@ -427,9 +432,10 @@ with tabs[1]:
             f"- **Lấy tọa độ:** trung bình có trọng số trong vùng 5 × 5 quanh đỉnh, nhân {STRIDE} ra pixel trên ảnh cắt.\n"
             f"- **Về ảnh gốc:** `x = (x_cắt − {offset[0]:.1f}) / {scale:.3f}`, `y = (y_cắt − {offset[1]:.1f}) / {scale:.3f}`.")
     elif use_box:
+        channels = 512 if model_name == "resnet18_crop_regression" else 256
         st.markdown(
             f"- **Đầu vào** là vùng cắt quanh chim, cạnh bằng 1,30 lần cạnh dài của khung, đưa về {SIZE} × {SIZE} pixel.\n"
-            "- **Bốn khối CNN** tạo lưới 5 × 5 × 256. Mạng lấy trung bình từng kênh để thu 256 giá trị.\n"
+            f"- **Bộ trích đặc trưng** tạo lưới 5 × 5 × {channels}. Mạng lấy trung bình từng kênh để thu {channels} giá trị.\n"
             "- **Lớp tuyến tính** dự đoán 30 số cho 15 cặp tọa độ.\n"
             "- **Đổi về ảnh gốc** bằng cách trừ độ dịch của vùng cắt rồi chia cho tỉ lệ thu phóng."
         )
