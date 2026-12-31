@@ -10,7 +10,7 @@ from src.cnn.train import fit, setup_device
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/cnn_baseline.yaml")
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/cnn_plain.yaml")
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--init-checkpoint", type=Path)
     parser.add_argument("--device", default="auto")
