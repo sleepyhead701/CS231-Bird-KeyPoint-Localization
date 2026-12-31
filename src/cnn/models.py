@@ -7,7 +7,7 @@ from src.data.dataset import PARTS, SIDE, STRIDE
 
 MODEL_NAMES = (
     "plain_cnn_heatmap", "plain_cnn_regression",
-    "resnet18_regression", "resnet18_heatmap", "efficientnet_b2_heatmap",
+    "resnet18_regression", "resnet18_crop_regression", "resnet18_heatmap", "efficientnet_b2_heatmap",
     "convnext_tiny_heatmap", "convnext_control_heatmap",
     "convnext_aug_heatmap", "convnext_sobel_heatmap",
 )
@@ -130,7 +130,7 @@ def build_model(name, pretrained=False):
         raise ValueError(f"Unsupported model {name}. Expected one of {MODEL_NAMES}")
     if name == "plain_cnn_regression":
         return PlainCoordinateCNN(pretrained)
-    if name == "resnet18_regression":
+    if name in ("resnet18_regression", "resnet18_crop_regression"):
         model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT if pretrained else None)
         model.fc = nn.Linear(model.fc.in_features, 2 * len(PARTS))
         nn.init.zeros_(model.fc.bias)
