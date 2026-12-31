@@ -4,13 +4,29 @@
 
 Đầu vào gồm ảnh một con chim và bounding box. Đầu ra là 15 cặp tọa độ theo ảnh gốc. Chấm PCK@0,05 với ngưỡng 5% cạnh dài hơn của bbox, chỉ tính các điểm nhìn thấy.
 
-Dùng 7.032 ảnh train, 878 validation và 878 test nội bộ từ 8.788 ảnh có nhãn. Public/private chính thức dùng để xuất dự đoán. TV2 bổ sung thống kê, hình minh họa và phân tích dữ liệu.
+Nhóm tách 8.788 ảnh có nhãn thành 7.032 ảnh huấn luyện, 878 ảnh xác thực và 878 ảnh kiểm tra nội bộ. Tập Test của đề gồm 3.000 ảnh chưa có nhãn để tự chấm. Trên phần huấn luyện, 84.360/105.480 mốc nhìn thấy được. Mỗi ảnh có từ 4 đến 15 mốc hợp lệ. Các mốc bị khuất vẫn có đầu ra nhưng không tham gia hàm mất mát và PCK.
 
 ## Phương pháp CNN
 
-Backbone CNN kết hợp đặc trưng nhiều độ phân giải để tạo 15 heatmap. Gaussian target giữ tọa độ liên tục. Loss bỏ qua nhãn khuất. Sau giải mã, tọa độ được đổi ngược về ảnh gốc. Các cấu hình gồm ResNet-18, EfficientNet-B2 và ConvNeXt-Tiny, cùng nhánh Sobel ở cấu hình cuối.
+Từ khung bao, lấy vùng vuông cùng tâm với cạnh bằng 1,3 lần cạnh dài của khung rồi đưa về 160 × 160. Mỗi khối CNN dùng hai lớp tích chập 3 × 3 kèm BatchNorm, ReLU và một lớp gộp cực đại. Khối đầu có bước 2 ở lớp tích chập thứ nhất. Khi lật ngang, nhóm hoán đổi mắt, chân và cánh trái/phải cùng cờ nhìn thấy.
 
-TV1 bổ sung sơ đồ kiến trúc, lịch train, chi phí tính toán và phân tích augmentation/TTA.
+```text
+Ảnh RGB → 40×40×32 → 20×20×64 → 10×10×128 → 5×5×256
+  Tọa độ     Khối cuối → GAP → 256 → 30 số → 15 cặp (x, y)
+  Heatmap    Bốn khối → chiếu về 64 kênh → nội suy và cộng → 15 lưới 40×40
+```
+
+- CNN tọa độ dùng sai số tuyệt đối L1 trên hai trục. CNN heatmap học phân bố Gaussian có độ lệch chuẩn 1,35 ô bằng entropy chéo. Khi suy luận, lấy trung bình tọa độ theo xác suất trong cửa sổ 5 × 5 quanh đỉnh rồi đổi về ảnh gốc.
+- ResNet-18 thay bốn khối CNN bằng bộ trích đặc trưng khởi tạo từ ImageNet và giữ cách tạo heatmap. Tốc độ học cực đại của bộ trích là 0,0008 với ResNet-18 và 0,0015 với CNN. Đầu dự đoán dùng 0,0015.
+- Cả ba dùng AdamW, OneCycleLR, 14 epoch, tối đa 64 ảnh mỗi lô. Chọn trọng số theo PCK xác thực hai lượt. TTA sáu lượt dùng ba tỉ lệ 0,9, 1,0 và 1,1 với ảnh gốc và ảnh lật ở mỗi tỉ lệ. Đưa các bản đồ về cùng hệ tọa độ, đổi kênh và chuẩn hóa trước khi gộp.
+
+| Mạng | Tham số | Epoch chọn | PCK xác thực khi lưu | PCK kiểm tra 1 lượt | PCK kiểm tra 6 lượt |
+|---|---:|---:|---:|---:|---:|
+| CNN tọa độ | 1.180.926 | 14 | 43,67% | 41,80% | — |
+| CNN heatmap | 1.242.415 | 12 | 75,79% | 75,09% | 78,00% |
+| ResNet-18 heatmap | 11.276.431 | 13 | 86,02% | 84,66% | 87,04% |
+
+Ở một lượt, 3.964 mốc chỉ đúng với CNN heatmap và 441 mốc chỉ đúng với CNN tọa độ. Mức tăng ròng là 3.523 mốc. Với CNN heatmap, chuyển từ một lên sáu lượt sửa được 598 mốc nhưng làm sai 290 mốc. ResNet-18 sửa 416 mốc và làm sai 164 mốc ở cùng phép so sánh. Xem [lệnh tái lập](../README.md) và [nhật ký](experiment_log.md).
 
 ## Phương pháp ML truyền thống
 
