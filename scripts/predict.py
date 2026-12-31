@@ -4,7 +4,7 @@ from pathlib import Path
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import PROJECT_ROOT, load_config
+from src.config import PROJECT_ROOT, inference_checkpoint, load_config
 from src.cnn.predict import export_tests, load_checkpoint, predict
 from src.cnn.train import setup_device
 from src.data.dataset import make_crops, read_table
@@ -14,15 +14,21 @@ from src.evaluation.benchmark import pck, per_part, ground_truth, prediction_tab
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/cnn_final.yaml")
+    parser.add_argument("--config", type=Path, default=PROJECT_ROOT / "configs/cnn_plain.yaml")
     parser.add_argument("--checkpoint", type=Path)
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--device", default="auto")
+    parser.add_argument("--tta", choices=["none", "flip", "multiscale"], help="Override the YAML inference mode")
     parser.add_argument("--evaluate", choices=["validation", "test"])
     args = parser.parse_args()
     config = load_config(args.config)
-    if args.checkpoint:
-        config["checkpoint"] = args.checkpoint.resolve()
+    config["checkpoint"] = inference_checkpoint(config, args.checkpoint)
+    if args.tta is not None:
+        if config["model"] == "plain_cnn_regression" and args.tta == "multiscale":
+            parser.error("CNN coordinate regression supports none and flip only")
+        if config["model"] == "resnet18_regression" and args.tta != "none":
+            parser.error("Full-image ResNet-18 regression supports none only")
+        config["tta"] = args.tta
     if args.data_dir:
         config["data_dir"] = args.data_dir.resolve()
     device = setup_device(args.device)
@@ -39,6 +45,8 @@ def main():
         folder = config["output_dir"] / "metrics"
         folder.mkdir(parents=True, exist_ok=True)
         prefix = f"{config['model']}_{args.evaluate}"
+        if args.tta is not None:
+            prefix += f"_{args.tta}"
         per_part(rows, xy).to_csv(folder / f"{prefix}_parts.csv", index=False)
         prediction_table(rows, xy).to_csv(folder / f"{prefix}_predictions.csv", index=False)
         ground_truth(rows).to_csv(folder / f"{prefix}_ground_truth.csv", index=False)
