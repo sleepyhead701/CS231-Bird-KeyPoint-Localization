@@ -26,8 +26,8 @@ def main():
     if args.tta is not None:
         if config["model"] == "plain_cnn_regression" and args.tta == "multiscale":
             parser.error("CNN coordinate regression supports none and flip only")
-        if config["model"] == "resnet18_regression" and args.tta != "none":
-            parser.error("Full-image ResNet-18 regression supports none only")
+        if config["model"] in ("resnet18_regression", "resnet18_crop_regression") and args.tta != "none":
+            parser.error("ResNet-18 regression supports none only")
         config["tta"] = args.tta
     if args.data_dir:
         config["data_dir"] = args.data_dir.resolve()
