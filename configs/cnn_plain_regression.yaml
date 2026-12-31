@@ -1,0 +1,17 @@
+data_dir: ..
+split_dir: data/splits
+output_dir: outputs/cnn_heads
+seed: 0
+batch_size: 64
+pretrained: false
+smooth: false
+test_splits: [public_test, private_test]
+model: plain_cnn_regression
+epochs: 14
+augmentation: standard
+backbone_lr: 0.0015
+head_lr: 0.0015
+pct_start: 0.15
+div_factor: 25
+tta: none
+checkpoint: outputs/cnn_heads/checkpoints/plain_cnn_regression.pt
