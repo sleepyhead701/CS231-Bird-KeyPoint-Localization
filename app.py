@@ -16,6 +16,7 @@ import torch
 
 from src.cnn.predict import decode, heatmap_pair, load_checkpoint, predict
 from src.cnn.train import setup_device
+from src.config import REPORT_CONFIGS, load_config
 from src.data.dataset import FLIP_PARTS, PARTS, SIDE, SIZE, STRIDE, crop_geometry, landmarks, read_image, read_table
 from src.data.transforms import normalize
 
@@ -91,6 +92,12 @@ def find_checkpoints():
                     found[path.stem] = (str(path), None)
                 else:
                     found.setdefault(path.stem, (str(path), None))
+    # Prefer locally trained report checkpoints. Ignore outputs/*/smoke/ entirely.
+    for filename in REPORT_CONFIGS:
+        config = load_config(ROOT / "configs" / filename)
+        path = config["checkpoint"]
+        if path.is_file():
+            found[config["model"]] = (str(path), None)
     return found
 
 
