@@ -4,7 +4,41 @@
 
 Code được tách từ notebook trong workspace thành module import trực tiếp. Model CNN giữ tên tham số để nạp checkpoint đã train. Bộ chia giữ seed 0 với 7.032 train, 878 validation và 878 test nội bộ.
 
-## Kết quả chạy lại qua module
+## Đối chiếu kết quả trong báo cáo
+
+Các tệp dự đoán của thí nghiệm trên ảnh của đề được chấm theo cùng mã ảnh và bộ phận. Điểm dùng trong báo cáo được tổng hợp từ những tệp này. Số thập phân trong bảng là phần trăm, sai số chia cho cạnh dài của khung bao.
+
+| Mô hình | Lượt | Đúng / 10.585 | PCK 5% | NME | Trung vị sai số |
+|---|---:|---:|---:|---:|---:|
+| CNN tọa độ | 1 | 4.425 | 41,80 | 8,05 | 5,90 |
+| CNN heatmap | 1 | 7.948 | 75,09 | 4,72 | 2,85 |
+| CNN heatmap | 2 | 8.153 | 77,02 | 4,46 | 2,69 |
+| CNN heatmap | 6 | 8.256 | 78,00 | 4,31 | 2,62 |
+| ResNet-18 heatmap | 1 | 8.961 | 84,66 | 3,28 | 2,27 |
+| ResNet-18 heatmap | 2 | 9.161 | 86,55 | 3,08 | 2,16 |
+| ResNet-18 heatmap | 6 | 9.213 | 87,04 | 2,99 | 2,10 |
+
+Dùng `scripts/compare_plain_heads.py` và `scripts/compare_plain_resnet.py` để sinh dự đoán. Sau đó `scripts/report_metrics.py` ghép theo ID, bỏ mốc khuất và đối chiếu PCK với chương trình chấm. Bảng so sánh hai mạng dùng checkpoint ResNet-18 từ lần huấn luyện của nhóm. Cấu hình trong repo cho phép huấn luyện lại. Trọng số này được lưu riêng.
+
+Trong lần chạy lại, CPU sử dụng số thực 32 bit, còn mã suy luận trên CUDA bật tính toán hỗn hợp với float16. Với cùng trọng số, tọa độ có thể chênh nhau, nhất là khi hai đỉnh heatmap có xác suất gần bằng nhau. Các điểm sát ngưỡng cũng có thể đổi từ đúng thành sai hoặc ngược lại. Không thay số liệu gốc bằng kết quả của lần kiểm tra này.
+
+### Kiểm tra lại bằng CPU
+
+Đã chạy lại suy luận từ trọng số trên đủ 878 ảnh xác thực và 878 ảnh kiểm tra. Bảng sau ghi số mốc đúng ở ngưỡng 5% trên 10.585 mốc kiểm tra, theo thứ tự số lượt.
+
+| Mô hình | Lượt | Dự đoán đã lưu | Chạy lại CPU |
+|---|---|---|---|
+| CNN tọa độ | 1 | 4.425 | 4.424 |
+| CNN heatmap | 1 / 2 / 6 | 7.948 / 8.153 / 8.256 | 7.948 / 8.159 / 8.255 |
+| ResNet-18 heatmap | 1 / 2 / 6 | 8.961 / 9.161 / 9.213 | 8.961 / 9.161 / 9.212 |
+
+Chênh lệch lớn nhất về tổng số đúng là 6 mốc ở CNN heatmap hai lượt. Số mốc thay đổi đúng/sai theo từng ảnh có thể lớn hơn vì các thay đổi ngược chiều bù cho nhau. Ví dụ, ở mốc lưng ảnh c03606, CNN tọa độ có sai số lần đầu 6,782 px và lần chạy CPU 6,761 px, nằm hai phía ngưỡng 6,77 px.
+
+Hai notebook khảo sát dữ liệu và CNN, 20 kiểm thử tự động, lệnh tự kiểm của scorer và bước so sánh hai CNN trên demo đã chạy thành công. Phần kiểm tra huấn luyện trong lần rà soát này dùng tập nhỏ, gồm ba cấu hình chính, 16 cấu hình ML và các bước của `scripts/ablate_resnet.py`. Chưa huấn luyện lại toàn bộ thí nghiệm CUB ba seed.
+
+## Khảo sát trước khi chốt mô hình
+
+Các kết quả bên dưới ghi lại giai đoạn khảo sát ban đầu. Phiên bản nộp dùng các cấu hình CNN và ResNet-18 ở bảng trên.
 
 | Pipeline | Cấu hình | PCK test nội bộ |
 |---|---|---|
