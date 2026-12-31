@@ -6,6 +6,8 @@ from unittest.mock import patch
 
 import pandas as pd
 
+from scripts.ablate_resnet import EXPERIMENTS
+from src.cnn.models import build_model
 from scripts.report_metrics import relative_errors, summarize
 from src.config import PROJECT_ROOT, REPORT_CONFIGS, inference_checkpoint, load_config
 
@@ -45,6 +47,15 @@ class ReportTests(unittest.TestCase):
             self.assertAlmostEqual(result.nme.iloc[0], 0.2 / 3)
             self.assertEqual(result.gained_vs_single.sum(), 2)
             self.assertEqual(result.lost_vs_single.sum(), 2)
+
+    def test_resnet_ablation(self):
+        stages = {stage: (model, aug, pretrained) for stage, model, aug, pretrained in EXPERIMENTS}
+        self.assertEqual(stages["crop"], ("resnet18_crop_regression", "none", True))
+        self.assertEqual(stages["augment"][:2], stages["scratch"][:2])
+        self.assertTrue(stages["augment"][2])
+        self.assertFalse(stages["scratch"][2])
+        model = build_model(stages["crop"][0], pretrained=False)
+        self.assertEqual((model.fc.in_features, model.fc.out_features), (512, 30))
 
     def test_training_and_inference_paths(self):
         for name in REPORT_CONFIGS:
