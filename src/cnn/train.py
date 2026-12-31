@@ -83,7 +83,7 @@ def fit(config, device, smoke=False, force=False):
             raise ValueError(f"Incompatible warm-start state {missing}, {unexpected}")
     model = model.to(device=device, memory_format=torch.channels_last)
     torch.manual_seed(seed)
-    if use_box:
+    if name not in ("resnet18_regression", "resnet18_crop_regression"):
         groups = [
             {"params": model.encoder.parameters(), "lr": config["backbone_lr"]},
             {"params": [p for key, p in model.named_parameters() if not key.startswith("encoder.")],
@@ -109,6 +109,8 @@ def fit(config, device, smoke=False, force=False):
     serialized_config.update(name=name, size=SIZE, epochs=epochs, smoke=smoke)
     split_text = "\n".join(f"{name}:{','.join(part.id)}" for name, part in splits.items())
     split_hash = hashlib.sha256(split_text.encode()).hexdigest()
+    default_tta = "none" if name in ("resnet18_regression", "resnet18_crop_regression") else "flip"
+    validation_tta = config.get("validation_tta", default_tta)
     for epoch in range(1, epochs + 1):
         model.train()
         losses = []
@@ -135,7 +137,7 @@ def fit(config, device, smoke=False, force=False):
             scheduler.step()
             losses.append(loss.detach())
         xy = predict(model, name, validation.images, validation.scales, validation.offsets, device,
-                     batch_size, "flip" if use_box else "none", False)
+                     batch_size, validation_tta, False)
         score = float(pck(val_rows, xy))
         history.append({"epoch": epoch, "loss": torch.stack(losses).mean().item(),
                         "validation": score, "elapsed_seconds": time.perf_counter() - started})
